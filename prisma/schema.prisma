@@ -1,0 +1,183 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// --------------------------------------
+// 1. USER & AUTHENTICATION
+// --------------------------------------
+
+model User {
+  id            String         @id @default(uuid())
+  fullName      String
+  email         String         @unique
+  phone         String         @unique
+  passwordHash  String         // Argon2 hash
+  role          String         @default("CUSTOMER") // 'CUSTOMER', 'ADMIN'
+  status        String         @default("ACTIVE")   // 'ACTIVE', 'BLOCKED'
+  
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  // Relations
+  refreshTokens RefreshToken[]
+  orders        Order[]
+  reservations  Reservation[]
+  reviews       Review[]
+  cart          Cart?
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  token       String   @unique 
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+}
+
+// --------------------------------------
+// 2. MENU & PRODUCTS
+// --------------------------------------
+
+model MenuCategory {
+  id          String     @id @default(uuid())
+  name        String
+  items       MenuItem[]
+  createdAt   DateTime   @default(now())
+}
+
+model MenuItem {
+  id          String       @id @default(uuid())
+  name        String
+  description String
+  price       Decimal      // SQLite handles decimals simply
+  imageUrl    String
+  isAvailable Boolean      @default(true)
+  
+  categoryId  String
+  category    MenuCategory @relation(fields: [categoryId], references: [id])
+  
+  // Relations
+  orderItems  OrderItem[]
+  cartItems   CartItem[]
+  reviews     Review[]
+  
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// --------------------------------------
+// 3. CART SYSTEM
+// --------------------------------------
+
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  updatedAt DateTime   @updatedAt
+}
+
+model CartItem {
+  id         String   @id @default(uuid())
+  cartId     String
+  cart       Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  quantity   Int
+}
+
+// --------------------------------------
+// 4. ORDERS & PAYMENTS
+// --------------------------------------
+
+model Order {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  
+  status        String      @default("PENDING") // PENDING, CONFIRMED, READY...
+  type          String      @default("DINE_IN") // DINE_IN, TAKEAWAY
+  
+  totalAmount   Decimal     
+  
+  // Relations
+  items         OrderItem[]
+  payment       Payment?
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model OrderItem {
+  id           String   @id @default(uuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id])
+  menuItemId   String
+  menuItem     MenuItem @relation(fields: [menuItemId], references: [id])
+  
+  quantity     Int
+  priceAtTime  Decimal  
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  orderId          String        @unique
+  order            Order         @relation(fields: [orderId], references: [id])
+  
+  provider         String        // 'stripe' or 'razorpay'
+  externalId       String        @unique 
+  amount           Decimal       
+  status           String        @default("PENDING")
+  
+  createdAt        DateTime      @default(now())
+}
+
+// --------------------------------------
+// 5. RESERVATIONS & REVIEWS
+// --------------------------------------
+
+model Reservation {
+  id        String            @id @default(uuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id])
+  
+  date      DateTime
+  guests    Int
+  status    String            @default("PENDING")
+  
+  createdAt DateTime          @default(now())
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  rating     Int      // 1-5
+  comment    String?
+  
+  createdAt  DateTime @default(now())
+}
+
+// --------------------------------------
+// 6. INVENTORY
+// --------------------------------------
+
+model InventoryItem {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  quantity  Decimal  
+  unit      String   
+  lowStockThreshold Decimal 
+  
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,21 @@
+### 1. Test Register (Create a User)
+POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Yash Waghmare",
+  "email": "yash@example.com",
+  "phone": "9998887777",
+  "password": "SuperStrongPassword123"
+}
+
+###
+
+### 2. Test Login
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "yash@example.com",
+  "password": "SuperStrongPassword123"
+}
