@@ -1,26 +1,31 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { PrismaClient } = require('@prisma/client');
 const argon2 = require('argon2');
 
 const prisma = new PrismaClient();
 
 async function main() {
-    const password = 'password123';
+    const email = process.env.SEED_ADMIN_EMAIL || 'admin@example.com';
+    const password = process.env.SEED_ADMIN_PASSWORD;
+    if (!password) {
+        throw new Error('SEED_ADMIN_PASSWORD environment variable is required to seed the admin account.');
+    }
     const hashedPassword = await argon2.hash(password);
 
     const user = await prisma.user.upsert({
-        where: { email: 'admin@example.com' },
+        where: { email },
         update: {},
         create: {
-            email: 'admin@example.com',
+            email,
             fullName: 'Admin User',
-            phone: '1234567890',
+            phone: process.env.SEED_ADMIN_PHONE || '1234567890',
             passwordHash: hashedPassword,
             role: 'ADMIN',
             status: 'ACTIVE',
         },
     });
 
-    console.log({ user });
+    console.log({ id: user.id, email: user.email, role: user.role });
 }
 
 main()

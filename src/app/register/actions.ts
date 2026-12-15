@@ -1,150 +1,156 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { z } from 'zod';
-// Actually, for actions running on server, we should use @supabase/ssr or just the standard client if stateless?
-// The standard client created in lib/supabase.ts uses process.env, which works on server. 
-// However, for Auth management on server (cookies), we usually need createServerClient.
-// For now, let's treat these as "Admin" or "Public" actions.
-// sendOtp is public. verifyOtp is public -> sets session? 
-// Setting session in Server Action requires cookies() from next/headers.
-
-import { cookies } from 'next/headers';
-import { createServerClient, type CookieOptions } from '@supabase/ssr';
-
-// Helper to get server client
-async function getSupabaseServerClient() {
-    const cookieStore = await cookies();
-
-    return createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        {
-            cookies: {
-                get(name: string) {
-                    return cookieStore.get(name)?.value;
-                },
-                set(name: string, value: string, options: CookieOptions) {
-                    try {
-                        cookieStore.set({ name, value, ...options });
-                    } catch (error) {
-                        // The `set` method was called from a Server Component.
-                        // This can be ignored if you have middleware refreshing
-                        // user sessions.
-                    }
-                },
-                remove(name: string, options: CookieOptions) {
-                    try {
-                        cookieStore.set({ name, value: '', ...options });
-                    } catch (error) {
-                        // The `delete` method was called from a Server Component.
-                        // This can be ignored if you have middleware refreshing
-                        // user sessions.
-                    }
-                },
-            },
-        }
-    );
-}
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { phoneSchema, strongPasswordSchema } from '@/lib/validations';
+import {
+  consumeRateLimit,
+  getClientIp,
+  rateLimiters,
+} from '@/lib/security/rate-limit';
 
 const otpSchema = z.object({
-    phone: z.string().min(10),
+  phone: phoneSchema,
 });
 
 const verifySchema = z.object({
-    phone: z.string().min(10),
-    otp: z.string().length(6),
+  phone: phoneSchema,
+  otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
 });
 
 const profileSchema = z.object({
-    name: z.string().min(2),
-    email: z.string().email(),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().trim().email('Invalid email address').max(254),
+  password: strongPasswordSchema,
 });
 
+function formatPhone(phone: string): string {
+  return phone.startsWith('+') ? phone : `+91${phone}`;
+}
+
 export async function sendOtp(phone: string) {
-    try {
-        console.log('sendOtp called with:', phone); // Debug log
-
-        if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-            console.error('Missing Supabase environment variables');
-            return { error: 'Server configuration error: Missing Supabase credentials' };
-        }
-
-        const supabase = await getSupabaseServerClient();
-
-        // Ensure formatted with country code if needed, assuming input is raw
-        // For 'coyote-cafe', we assumed +91 in UI.
-        const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
-        console.log('Formatted phone:', formattedPhone); // Debug log
-
-        const { error } = await supabase.auth.signInWithOtp({
-            phone: formattedPhone,
-        });
-
-        if (error) {
-            console.error('Supabase Send OTP Error:', error);
-            if (error.message && error.message.toLowerCase().includes('unsupported phone provider')) {
-                return { error: 'Phone authentication is disabled in your Supabase project. Please enable it in the Supabase Dashboard > Authentication > Providers > Phone.' };
-            }
-            return { error: error.message };
-        }
-
-        return { success: true };
-    } catch (error: any) {
-        console.error('Unexpected error in sendOtp:', error);
-        return { error: 'Unexpected error: ' + (error.message || error) };
+  try {
+    const parsed = otpSchema.safeParse({ phone: phone.trim() });
+    if (!parsed.success) {
+      return { error: 'Invalid phone number' };
     }
-}
 
-export async function verifyOtp(phone: string, token: string) {
-    const supabase = await getSupabaseServerClient();
-    const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
+    const formattedPhone = formatPhone(parsed.data.phone);
+    const ip = getClientIp(await headers());
 
-    const { data, error } = await supabase.auth.verifyOtp({
-        phone: formattedPhone,
-        token,
-        type: 'sms',
+    const [ipCheck, phoneCheck] = await Promise.all([
+      consumeRateLimit(rateLimiters.otpSendIp(), ip),
+      consumeRateLimit(rateLimiters.otpSendPhone(), formattedPhone),
+    ]);
+
+    if (!ipCheck.allowed || !phoneCheck.allowed) {
+      const retryAfter = Math.max(ipCheck.retryAfterSeconds, phoneCheck.retryAfterSeconds);
+      return { error: `Too many OTP requests. Try again in ${retryAfter}s.` };
+    }
+
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: formattedPhone,
     });
 
     if (error) {
-        console.error('Supabase Verify OTP Error:', error);
-        return { error: error.message };
-    }
-
-    return { success: true, session: data.session };
-}
-
-export async function createProfile(data: { name: string; email: string }) {
-    const supabase = await getSupabaseServerClient();
-
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-        return { error: 'User not authenticated' };
-    }
-
-    // Update public.users table (and auth metadata if desired)
-
-    // 1. Update Auth Metadata (optional, but good for quick access)
-    await supabase.auth.updateUser({
-        data: { full_name: data.name }
-    });
-
-    // 2. Insert/Update public.users table
-    const { error } = await supabase
-        .from('users')
-        .upsert({
-            id: user.id,
-            full_name: data.name,
-            email: data.email,
-            phone: user.phone,
-            role: 'CUSTOMER',
-            status: 'ACTIVE'
-        });
-
-    if (error) {
-        console.error('Supabase Profile Create Error:', error);
-        return { error: 'Failed to create profile' };
+      console.error('Supabase Send OTP Error:', error.message);
+      if (error.message.toLowerCase().includes('unsupported phone provider')) {
+        return {
+          error:
+            'Phone authentication is disabled in Supabase. Enable Phone provider in Supabase Dashboard or register with email.',
+        };
+      }
+      return { error: 'Failed to send verification code.' };
     }
 
     return { success: true };
+  } catch (error: unknown) {
+    console.error('Unexpected error in sendOtp:', error);
+    return { error: 'Failed to send verification code.' };
+  }
+}
+
+export async function verifyOtp(phone: string, token: string) {
+  const parsed = verifySchema.safeParse({ phone: phone.trim(), otp: token.trim() });
+  if (!parsed.success) {
+    return { error: 'Invalid verification code format' };
+  }
+
+  const formattedPhone = formatPhone(parsed.data.phone);
+  const ip = getClientIp(await headers());
+  const verifyCheck = await consumeRateLimit(
+    rateLimiters.otpVerify(),
+    `${ip}:${formattedPhone}`,
+  );
+
+  if (!verifyCheck.allowed) {
+    return {
+      error: `Too many verification attempts. Try again in ${verifyCheck.retryAfterSeconds}s.`,
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.verifyOtp({
+    phone: formattedPhone,
+    token: parsed.data.otp,
+    type: 'sms',
+  });
+
+  if (error) {
+    console.error('Supabase Verify OTP Error:', error.message);
+    return { error: 'Invalid or expired verification code.' };
+  }
+
+  await rateLimiters.otpVerify().delete(`${ip}:${formattedPhone}`).catch(() => {});
+  return { success: true };
+}
+
+export async function createProfile(data: {
+  name: string;
+  email: string;
+  password: string;
+}) {
+  const parsed = profileSchema.safeParse(data);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message || 'Invalid profile details' };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    return { error: 'User not authenticated' };
+  }
+
+  // Bind email + password to Supabase Auth user so /login works with email/password too.
+  const { error: authUpdateError } = await supabase.auth.updateUser({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    data: { full_name: parsed.data.name },
+  });
+
+  if (authUpdateError) {
+    console.error('Supabase Auth Update Error:', authUpdateError.message);
+    return { error: 'Failed to set account credentials.' };
+  }
+
+  // Never set role/status from application code here; DB defaults and RLS enforce CUSTOMER/ACTIVE.
+  const { error } = await supabase.from('users').upsert({
+    id: user.id,
+    full_name: parsed.data.name,
+    email: parsed.data.email,
+    phone: user.phone,
+  });
+
+  if (error) {
+    console.error('Supabase Profile Create Error:', error.message);
+    return { error: 'Failed to create profile' };
+  }
+
+  return { success: true };
 }

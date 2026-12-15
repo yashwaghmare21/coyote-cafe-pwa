@@ -1,7 +1,25 @@
 'use client';
 
-import { updateOrderStatus } from '@/app/actions'; 
+import { updateOrderStatus } from '@/app/actions';
 import toast from 'react-hot-toast';
+
+export interface AdminOrderItem {
+  id: string;
+  quantity: number;
+  priceAtTime: number;
+  menuItem: {
+    name: string;
+  };
+}
+
+export interface AdminOrder {
+  id: string;
+  status: string;
+  type: string;
+  totalAmount: number;
+  createdAt: Date | string;
+  items: AdminOrderItem[];
+}
 
 // Define colors for different statuses
 const statusColors = {
@@ -11,7 +29,7 @@ const statusColors = {
   CANCELLED: 'bg-red-100 text-red-800 border-red-500',
 };
 
-export default function AdminOrderCard({ order }: { order: any }) {
+export default function AdminOrderCard({ order }: { order: AdminOrder }) {
   
   const handleStatusChange = async (newStatus: string) => {
     const result = await updateOrderStatus(order.id, newStatus);
@@ -32,13 +50,11 @@ export default function AdminOrderCard({ order }: { order: any }) {
             {order.status}
           </span>
           <h3 className="mt-2 font-semibold text-gray-700">Order #{order.id.slice(-4)}</h3>
-          {/* We add suppressHydrationWarning to the <p> tag specifically */}
-     <p className="text-sm text-gray-500" suppressHydrationWarning>
-        {new Date(order.createdAt).toLocaleString()}
-        </p>
+          <p className="text-sm text-gray-500" suppressHydrationWarning>
+            {new Date(order.createdAt).toLocaleString()}
+          </p>
         </div>
         <div className="text-right">
-          {/* FIX: We removed the .toNumber() here because we did it in the parent file */}
           <p className="text-2xl font-bold text-gray-800">
             ₹{order.totalAmount.toFixed(2)}
           </p>
@@ -47,29 +63,13 @@ export default function AdminOrderCard({ order }: { order: any }) {
       </div>
 
       <div className="border-t border-b py-4 space-y-2 mb-4">
-        {order.items.map((item: any) => (
+        {order.items.map((item) => (
           <div key={item.id} className="flex justify-between text-gray-700 font-medium">
             <span>{item.quantity}x {item.menuItem.name}</span>
-            {/* FIX: Removed .toNumber() here too */}
             <span>₹{item.priceAtTime}</span>
           </div>
         ))}
       </div>
-      // ... inside AdminOrderCard ...
-
-        <div>
-          <span className={`px-3 py-1 text-sm font-bold rounded-full uppercase ${colorClass.split(' ')[0]} ${colorClass.split(' ')[1]}`}>
-            {order.status}
-          </span>
-          <h3 className="mt-2 font-semibold text-gray-700">Order #{order.id.slice(-4)}</h3>
-          
-          {/* FIX IS HERE: Add suppressHydrationWarning */}
-          <p className="text-sm text-gray-500" suppressHydrationWarning>
-            {new Date(order.createdAt).toLocaleString()}
-          </p>
-          
-        </div>
-// ... rest of code
 
       <div className="flex gap-3 mt-4">
         {order.status === 'PENDING' && (

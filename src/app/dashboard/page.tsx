@@ -2,13 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { signOut } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 
 export default function DashboardPage() {
+    const router = useRouter();
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+    const handleSignOut = async () => {
+        const supabase = createSupabaseBrowserClient();
+        await supabase.auth.signOut();
+        router.push('/login');
+        router.refresh();
+    };
 
     useEffect(() => {
         const handleScroll = () => {
@@ -28,11 +36,11 @@ export default function DashboardPage() {
 
                     <div className="hidden md:flex nav-links items-center gap-8">
                         <Link href="#home">Home</Link>
-                        <Link href="#menu">Menu</Link>
+                        <Link href="/menu">Order Menu</Link>
+                        <Link href="/account">Account</Link>
                         <Link href="#about">About</Link>
-                        <Link href="#contact">Contact</Link>
                         <button
-                            onClick={() => signOut({ callbackUrl: '/login' })}
+                            onClick={handleSignOut}
                             className={cn(
                                 "text-sm font-medium uppercase tracking-wider transition-colors duration-300 hover:text-red-400",
                                 scrolled ? "text-[hsl(var(--espresso))]" : "text-[hsl(var(--cream))]"
@@ -40,7 +48,7 @@ export default function DashboardPage() {
                         >
                             Sign Out
                         </button>
-                        <Link href="#contact" className="nav-btn">Reserve</Link>
+                        <Link href="/reservations" className="nav-btn">Reserve</Link>
                     </div>
 
                     <button
@@ -58,10 +66,10 @@ export default function DashboardPage() {
                 {mobileMenuOpen && (
                     <div className="md:hidden absolute top-full left-0 right-0 bg-[hsl(var(--bg-light))] p-4 shadow-lg flex flex-col gap-4 text-center">
                         <Link href="#home" className="py-2" onClick={() => setMobileMenuOpen(false)}>Home</Link>
-                        <Link href="#menu" className="py-2" onClick={() => setMobileMenuOpen(false)}>Menu</Link>
-                        <Link href="#about" className="py-2" onClick={() => setMobileMenuOpen(false)}>About</Link>
-                        <Link href="#contact" className="py-2" onClick={() => setMobileMenuOpen(false)}>Contact</Link>
-                        <button onClick={() => signOut()} className="py-2 text-red-600">Sign Out</button>
+                        <Link href="/menu" className="py-2" onClick={() => setMobileMenuOpen(false)}>Order Menu</Link>
+                        <Link href="/reservations" className="py-2" onClick={() => setMobileMenuOpen(false)}>Reserve Table</Link>
+                        <Link href="/account" className="py-2" onClick={() => setMobileMenuOpen(false)}>Account</Link>
+                        <button onClick={handleSignOut} className="py-2 text-red-600">Sign Out</button>
                     </div>
                 )}
             </nav>
@@ -78,8 +86,8 @@ export default function DashboardPage() {
                         Where artisan coffee meets culinary excellence. Experience the warmth of handcrafted beverages and gourmet delights in our cozy haven.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                        <Link href="#menu" className="btn-primary-custom">Explore Our Menu</Link>
-                        <Link href="#about" className="btn-secondary-custom">Our Story</Link>
+                        <Link href="/menu" className="btn-primary-custom">Order From Menu</Link>
+                        <Link href="/reservations" className="btn-secondary-custom">Book a Table</Link>
                     </div>
                 </div>
 

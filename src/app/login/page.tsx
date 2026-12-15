@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { Suspense, useActionState } from 'react';
 import { authenticate } from './actions';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -9,7 +9,6 @@ import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
 } from "@/components/ui/card"
@@ -17,7 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { BorderBeam } from "@/registry/magicui/border-beam"
 
-export default function LoginPage() {
+function LoginForm() {
     const searchParams = useSearchParams();
     const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
     const [errorMessage, formAction, isPending] = useActionState(
@@ -25,6 +24,47 @@ export default function LoginPage() {
         undefined,
     );
 
+    return (
+        <form action={formAction}>
+            <input type="hidden" name="redirectTo" value={callbackUrl} />
+            <div className="grid w-full items-center gap-4">
+                <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="email">Email</Label>
+                    <Input id="email" name="email" type="email" placeholder="Enter your email" required />
+                </div>
+                <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="password">Password</Label>
+                    <Input
+                        id="password"
+                        name="password"
+                        type="password"
+                        placeholder="Enter your password"
+                        required
+                    />
+                </div>
+            </div>
+            <div
+                className="flex h-8 items-end space-x-1"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                {errorMessage && (
+                    <p className="text-sm text-red-500">{errorMessage}</p>
+                )}
+            </div>
+            <div className="mt-4 flex justify-between">
+                <Link href="/register">
+                    <Button variant="outline" type="button" className="w-full">Register</Button>
+                </Link>
+                <Button type="submit" disabled={isPending}>
+                    {isPending ? 'Logging in...' : 'Login'}
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+export default function LoginPage() {
     return (
         <div className="flex h-screen items-center justify-center bg-[#F8F5F2] px-4">
             <Card className="relative w-[350px] overflow-hidden">
@@ -35,43 +75,9 @@ export default function LoginPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form action={formAction}>
-                        <input type="hidden" name="redirectTo" value={callbackUrl} />
-                        <div className="grid w-full items-center gap-4">
-                            <div className="flex flex-col space-y-1.5">
-                                <Label htmlFor="email">Email</Label>
-                                <Input id="email" name="email" type="email" placeholder="Enter your email" required />
-                            </div>
-                            <div className="flex flex-col space-y-1.5">
-                                <Label htmlFor="password">Password</Label>
-                                <Input
-                                    id="password"
-                                    name="password"
-                                    type="password"
-                                    placeholder="Enter your password"
-                                    required
-                                    minLength={6}
-                                />
-                            </div>
-                        </div>
-                        <div
-                            className="flex h-8 items-end space-x-1"
-                            aria-live="polite"
-                            aria-atomic="true"
-                        >
-                            {errorMessage && (
-                                <p className="text-sm text-red-500">{errorMessage}</p>
-                            )}
-                        </div>
-                        <div className="mt-4 flex justify-between">
-                            <Link href="/register">
-                                <Button variant="outline" type="button" className="w-full">Register</Button>
-                            </Link>
-                            <Button type="submit" disabled={isPending}>
-                                {isPending ? 'Logging in...' : 'Login'}
-                            </Button>
-                        </div>
-                    </form>
+                    <Suspense fallback={<div className="py-8 text-center text-sm text-gray-500">Loading...</div>}>
+                        <LoginForm />
+                    </Suspense>
                 </CardContent>
                 <BorderBeam duration={8} size={100} />
             </Card>

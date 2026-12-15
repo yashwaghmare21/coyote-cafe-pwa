@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 interface Step3Props {
-    onNext: (data: { name: string; email: string; password?: string }) => void;
+    onNext: (data: { name: string; email: string; password: string }) => void;
 }
 
 export default function Step3Profile({ onNext }: Step3Props) {
@@ -15,27 +15,29 @@ export default function Step3Profile({ onNext }: Step3Props) {
         email: '',
         password: ''
     });
+    const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setError('');
+
+        if (!formData.name || !formData.email || formData.password.length < 8) {
+            setError('Name, email, and a password of at least 8 characters are required.');
+            return;
+        }
+
         setIsLoading(true);
 
         try {
-            // Validate basic fields locally
-            if (!formData.name || !formData.email) {
-                // You might want to set a local error state here
-                setIsLoading(false);
-                return;
-            }
-
-            onNext({
+            await onNext({
                 name: formData.name,
                 email: formData.email,
                 password: formData.password
             });
-        } catch (error) {
-            console.error(error);
+        } catch (err) {
+            console.error(err);
+        } finally {
             setIsLoading(false);
         }
     };
@@ -61,28 +63,33 @@ export default function Step3Profile({ onNext }: Step3Props) {
                 </div>
 
                 <div className="space-y-2">
-                    <Label htmlFor="email" className="text-[hsl(var(--espresso))]">Email Address (Optional)</Label>
+                    <Label htmlFor="email" className="text-[hsl(var(--espresso))]">Email Address</Label>
                     <Input
                         id="email"
                         type="email"
                         placeholder="john@example.com"
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        required
                         className="bg-white/50 border-[hsl(var(--sand))] focus:border-[hsl(var(--terracotta))] focus:ring-[hsl(var(--terracotta))]"
                     />
                 </div>
 
                 <div className="space-y-2">
-                    <Label htmlFor="password" className="text-[hsl(var(--espresso))]">Password (Optional)</Label>
+                    <Label htmlFor="password" className="text-[hsl(var(--espresso))]">Password</Label>
                     <Input
                         id="password"
                         type="password"
-                        placeholder="Set a password for login"
+                        placeholder="At least 8 characters"
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        required
+                        minLength={8}
                         className="bg-white/50 border-[hsl(var(--sand))] focus:border-[hsl(var(--terracotta))] focus:ring-[hsl(var(--terracotta))]"
                     />
                 </div>
+
+                {error && <p className="text-red-500 text-xs">{error}</p>}
 
                 <Button
                     type="submit"

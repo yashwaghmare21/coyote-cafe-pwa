@@ -1,12 +1,7 @@
--- 1. Enable RLS for the table
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-
--- 2. Create a policy: Allow anyone to read profiles
-CREATE POLICY "Public profiles are viewable by everyone" 
-ON profiles FOR SELECT 
-USING (true);
-
--- 3. Create a policy: Allow users to only update their own profile
-CREATE POLICY "Users can update own profile" 
-ON profiles FOR UPDATE 
-USING (auth.uid() = id);
+-- Legacy placeholder migration guarded so fresh database migrations succeed safely.
+DO $$
+BEGIN
+  IF to_regclass('public.profiles') IS NOT NULL THEN
+    ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+  END IF;
+END $$;

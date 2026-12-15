@@ -7,10 +7,11 @@ import { Input } from '@/components/ui/input';
 interface Step2Props {
     phone: string;
     onNext: (code: string) => Promise<boolean>;
+    onResend: () => Promise<boolean>;
     onBack: () => void;
 }
 
-export default function Step2OTP({ phone, onNext, onBack }: Step2Props) {
+export default function Step2OTP({ phone, onNext, onResend, onBack }: Step2Props) {
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
     const [timer, setTimer] = useState(30);
     const [isLoading, setIsLoading] = useState(false);
@@ -75,12 +76,15 @@ export default function Step2OTP({ phone, onNext, onBack }: Step2Props) {
         }
     };
 
-    const handleResend = () => {
-        setTimer(30);
-        setOtp(['', '', '', '', '', '']);
+    const handleResend = async () => {
+        setIsLoading(true);
         setError('');
-        // Trigger parent resend logic if needed, but for now just reset timer UI
-        // In real app, props.onResend() would call sendOtp again.
+        const resent = await onResend();
+        setIsLoading(false);
+        if (resent) {
+            setTimer(30);
+            setOtp(['', '', '', '', '', '']);
+        }
     };
 
     return (

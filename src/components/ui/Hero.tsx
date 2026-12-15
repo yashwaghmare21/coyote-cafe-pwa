@@ -37,7 +37,7 @@ export default function Hero() {
           <Link href="#menu" className="btn btn-primary">
             View Menu
           </Link>
-          <Link href="#contact" className="btn btn-outline">
+          <Link href="/reservations" className="btn btn-outline">
             Book Table
           </Link>
         </motion.div>

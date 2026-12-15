@@ -1,32 +1,57 @@
-import { prisma } from '@/lib/prisma';
-import AdminOrderCard from '@/components/admin/AdminOrderCard';
+import AdminOrderCard, { type AdminOrder } from '@/components/admin/AdminOrderCard';
+import { requireAdmin } from '@/lib/auth/session';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminDashboard() {
-  const rawOrders = await prisma.order.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      items: {
-        include: { menuItem: true }
-      },
-      user: true
-    }
-  });
+interface OrderRow {
+  id: string;
+  status: string;
+  type: string;
+  total_amount: number | string;
+  created_at: string;
+  order_items: {
+    id: string;
+    quantity: number;
+    price_at_time: number | string;
+    menu_items: { name: string } | { name: string }[] | null;
+  }[];
+}
 
-  // FIX: We need to convert ALL decimals to numbers, including nested ones
-  const orders = rawOrders.map((order) => ({
-    ...order,
-    totalAmount: order.totalAmount.toNumber(),
-    items: order.items.map((item) => ({
-      ...item,
-      priceAtTime: item.priceAtTime.toNumber(),
-      // THIS WAS MISSING: Convert the menu item price inside the item
-      menuItem: {
-        ...item.menuItem,
-        price: item.menuItem.price.toNumber() 
-      }
-    })),
+export default async function AdminDashboard() {
+  await requireAdmin();
+  const supabase = await createSupabaseServerClient();
+
+  const { data: rawOrders, error } = await supabase
+    .from('orders')
+    .select(
+      'id, status, type, total_amount, created_at, order_items(id, quantity, price_at_time, menu_items(name))',
+    )
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Failed to load admin orders:', error.message);
+  }
+
+  const orders: AdminOrder[] = ((rawOrders as OrderRow[] | null) ?? []).map((order) => ({
+    id: order.id,
+    status: order.status,
+    type: order.type,
+    totalAmount: Number(order.total_amount),
+    createdAt: order.created_at,
+    items: (order.order_items ?? []).map((item) => {
+      const menuItemObj = Array.isArray(item.menu_items)
+        ? item.menu_items[0]
+        : item.menu_items;
+      return {
+        id: item.id,
+        quantity: item.quantity,
+        priceAtTime: Number(item.price_at_time),
+        menuItem: {
+          name: menuItemObj?.name ?? 'Unknown Item',
+        },
+      };
+    }),
   }));
 
   return (

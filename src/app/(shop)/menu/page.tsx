@@ -1,8 +1,8 @@
 import MenuItemCard from '@/components/ui/MenuItemCard';
 import Hero from '@/components/ui/Hero';
-import { prisma } from '@/lib/prisma';
-import React from 'react';
-import { Decimal } from '@prisma/client/runtime/library';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+export const dynamic = 'force-dynamic';
 
 interface MenuItem {
   id: string;
@@ -20,22 +20,36 @@ interface MenuCategory {
 }
 
 async function getMenuData(): Promise<MenuCategory[]> {
-  const menu = await prisma.menuCategory.findMany({
-    orderBy: { name: 'asc' },
-    include: {
-      items: {
-        orderBy: { name: 'asc' },
-      },
-    },
-  });
-  
-  return menu.map(category => ({
-    ...category,
-    items: category.items.map(item => ({
-      ...item,
-      price: (item.price as Decimal).toNumber(), 
-    }))
-  })) as MenuCategory[];
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from('menu_categories')
+      .select('id, name, menu_items(id, name, description, price, image_url, is_available)')
+      .order('name', { ascending: true });
+
+    if (error || !data) {
+      if (error) console.error('Failed to fetch menu:', error.message);
+      return [];
+    }
+
+    return data.map((category) => ({
+      id: category.id,
+      name: category.name,
+      items: (category.menu_items ?? [])
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          description: item.description,
+          price: Number(item.price),
+          imageUrl: item.image_url,
+          isAvailable: item.is_available,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    }));
+  } catch (error) {
+    console.error('Unexpected menu fetch error:', error);
+    return [];
+  }
 }
 
 export default async function MenuPage() {
